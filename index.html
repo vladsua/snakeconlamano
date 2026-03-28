@@ -1,0 +1,746 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Google Snake Style</title>
+    <!-- Use Font Awesome for easy icons on buttons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- TensorFlow.js y Teachable Machine -->
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@latest/dist/tf.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@teachablemachine/image@latest/dist/teachablemachine-image.min.js"></script>
+    <style>
+        :root {
+            /* Colors matching the image */
+            --bg-light-green: #aad751;
+            --bg-dark-green: #a2d149;
+            --modal-blue: #4bc5f8;
+            --modal-green-dark: #8cc63f;
+            --modal-green-light: #98d148;
+            --btn-blue: #1a73e8;
+            --snake-blue: #5d68e3;
+            --apple-red: #e7471d;
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #3e6325; /* Color exterior más oscuro */
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            overflow: hidden;
+            user-select: none;
+        }
+
+        /* --- CONTENEDOR PRINCIPAL --- */
+        #game-container {
+            position: relative;
+            width: 85vw;
+            height: 85vh;
+            border-radius: 15px;
+            border: 8px solid #2a4419;
+            box-shadow: 0 15px 40px rgba(0,0,0,0.7);
+            overflow: hidden;
+            /* Tablero del juego base de fondo */
+            background-image: 
+                linear-gradient(45deg, var(--bg-dark-green) 25%, transparent 25%, transparent 75%, var(--bg-dark-green) 75%, var(--bg-dark-green)),
+                linear-gradient(45deg, var(--bg-dark-green) 25%, transparent 25%, transparent 75%, var(--bg-dark-green) 75%, var(--bg-dark-green));
+            background-size: 60px 60px;
+            background-position: 0 0, 30px 30px;
+            background-color: var(--bg-light-green);
+        }
+
+        /* Canvas del juego real */
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        /* --- MÁSCARA OSCURA DEL MENÚ --- */
+        #menu-overlay {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0, 0, 0, 0.4);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 10;
+        }
+
+        #menu-overlay.hidden {
+            display: none !important;
+        }
+
+        /* --- TARJETA MODAL CENTRAL --- */
+        .modal {
+            width: 350px;
+            height: 380px;
+            border-radius: 12px;
+            overflow: hidden;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+            display: flex;
+            flex-direction: column;
+            margin-bottom: 20px;
+        }
+
+        /* Mitad superior (cielo y puntajes) */
+        .modal-top {
+            flex: 2.5;
+            background-color: var(--modal-blue);
+            position: relative;
+            padding-top: 50px;
+            display: flex;
+            justify-content: space-evenly;
+            align-items: flex-start;
+        }
+
+        .score-box {
+            text-align: center;
+            color: #fff;
+            font-size: 1.5rem;
+            font-weight: 500;
+        }
+
+        .score-box img {
+            width: 60px;
+            height: 60px;
+            margin-bottom: 15px;
+            display: block;
+        }
+        
+        /* Icono Manzana CSS puro (como en la imagen) */
+        .apple-icon {
+            width: 50px; height: 50px;
+            background: var(--apple-red);
+            border-radius: 50%;
+            position: relative;
+            margin: 0 auto 15px;
+        }
+        .apple-icon::before {
+            content: ''; position: absolute;
+            width: 10px; height: 15px;
+             border-radius: 50% 50% 0 0;
+            border-left: 3px solid #663300;
+            top: -5px; left: 20px;
+        }
+        .apple-icon::after {
+            content: ''; position: absolute;
+            width: 15px; height: 8px;
+            background: #4caf50; border-radius: 50%;
+            top: -8px; left: 25px; transform: rotate(-20deg);
+        }
+
+        /* Icono Trofeo CSS puro */
+        .trophy-icon {
+            width: 40px; height: 40px;
+            background: #ffc107;
+            border-radius: 5px 5px 20px 20px;
+            position: relative;
+            margin: 10px auto 15px;
+        }
+        .trophy-icon::before {
+            content: ''; position: absolute;
+            width: 12px; height: 15px; background: #ffc107;
+            bottom: -15px; left: 14px;
+        }
+        .trophy-icon::after {
+            content: ''; position: absolute;
+            width: 30px; height: 5px; background: #ffc107;
+            bottom: -15px; left: 5px; border-radius: 5px;
+        }
+        .trophy-ear {
+            position: absolute; width: 15px; height: 20px;
+            border: 4px solid #ffc107; border-radius: 50%;
+            top: 5px;
+        }
+        .trophy-ear.left { left: -15px; }
+        .trophy-ear.right { right: -15px; }
+
+        /* Serpiente de caricatura */
+        .cartoon-snake {
+            position: absolute;
+            bottom: 0;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 180px;
+            height: 45px;
+            background-color: var(--snake-blue);
+            border-top-left-radius: 15px;
+            border-top-right-radius: 20px;
+        }
+
+        .snake-eye {
+            position: absolute;
+            width: 20px;
+            height: 25px;
+            background: #fff;
+            border-radius: 50%;
+            top: -10px;
+        }
+        .snake-eye.left { left: 50px; transform: rotate(-5deg); }
+        .snake-eye.right { left: 72px; transform: rotate(5deg); }
+        
+        .snake-pupil {
+            position: absolute;
+            width: 8px;
+            height: 8px;
+            background: #2a3b8f;
+            border-radius: 50%;
+            top: 8px;
+            left: 8px;
+        }
+        
+        /* Semblante de sonrisa */
+        .cartoon-snake::after {
+            content:''; position: absolute;
+            width: 30px; height: 10px;
+            border-bottom: 2px solid #2a3b8f;
+            border-right: 2px solid #2a3b8f;
+            border-radius: 0 0 10px 0;
+            bottom: 15px; right: 20px;
+        }
+
+        /* Extensión del cuerpo */
+        .cartoon-body {
+            position: absolute;
+            height: 45px; width: 200px;
+            background: var(--snake-blue);
+            right: 180px; top: 0;
+        }
+
+        /* Mitad Inferior (Pasto Modal) */
+        .modal-bottom {
+            flex: 1;
+            background-image: 
+                linear-gradient(45deg, var(--modal-green-dark) 25%, transparent 25%, transparent 75%, var(--modal-green-dark) 75%, var(--modal-green-dark)),
+                linear-gradient(45deg, var(--modal-green-dark) 25%, transparent 25%, transparent 75%, var(--modal-green-dark) 75%, var(--modal-green-dark));
+            background-size: 30px 30px;
+            background-position: 0 0, 15px 15px;
+            background-color: var(--modal-green-light);
+        }
+
+        /* --- BOTONES DE MENÚ --- */
+        .buttons-container {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            width: 350px;
+        }
+
+        button {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 15px;
+            background-color: var(--btn-blue);
+            color: white;
+            border: none;
+            padding: 16px;
+            border-radius: 8px;
+            font-size: 1.1rem;
+            cursor: pointer;
+            transition: background 0.2s, transform 0.1s;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.2);
+        }
+
+        button i {
+            font-size: 1.2rem;
+            width: 20px;
+        }
+
+        button:hover {
+            background-color: #1557b0;
+        }
+
+        button:active {
+            transform: scale(0.98);
+        }
+        
+        /* Ocultos en el canvas */
+        .ingame-ui {
+            display: none;
+            position: absolute;
+            top: 20px; left: 20px;
+            background: rgba(0,0,0,0.5);
+            color: #fff; padding: 10px 20px;
+            border-radius: 10px; font-size: 1.5rem;
+            font-weight: bold;
+            z-index: 5;
+            gap: 20px;
+            align-items: center;
+        }
+
+        .ingame-btn {
+            display: none;
+            position: absolute;
+            top: 80px; left: 20px;
+            background: rgba(0,0,0,0.5);
+            color: #fff; padding: 10px 20px;
+            border-radius: 10px; font-size: 1.2rem;
+            font-weight: bold; border: none;
+            z-index: 5; cursor: pointer; transition: 0.2s;
+        }
+
+        .webcam-overlay {
+            position: absolute; top: 20px; right: 20px;
+            width: 150px; height: 150px;
+            border: 3px solid var(--modal-blue); border-radius: 15px;
+            overflow: hidden; z-index: 100;
+            background: #000; box-shadow: 0 5px 15px rgba(0,0,0,0.5);
+        }
+        
+        .webcam-overlay canvas { 
+            width: 100%; height: 100%; 
+            object-fit: cover; transform: scaleX(-1); 
+        }
+
+        #ai-status {
+            position: absolute; bottom: 0; left: 0; width: 100%;
+            background: rgba(0,0,0,0.7); color: #fff;
+            text-align: center; font-size: 14px; padding: 5px;
+            text-transform: uppercase; font-weight: bold;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="game-container">
+        <!-- Overlay del Menú Original -->
+        <div id="menu-overlay">
+            
+            <div class="modal">
+                <div class="modal-top">
+                    <div class="score-box">
+                        <div class="apple-icon"></div>
+                        <span id="menu-score">0</span>
+                    </div>
+                    
+                    <div class="score-box">
+                        <div class="trophy-icon">
+                            <div class="trophy-ear left"></div>
+                            <div class="trophy-ear right"></div>
+                        </div>
+                        <span id="menu-high-score">0</span>
+                    </div>
+                    
+                    <div class="cartoon-snake">
+                        <div class="cartoon-body"></div>
+                        <div class="snake-eye left"><div class="snake-pupil"></div></div>
+                        <div class="snake-eye right"><div class="snake-pupil"></div></div>
+                    </div>
+                </div>
+                
+                <div class="modal-bottom"></div>
+            </div>
+
+            <div class="buttons-container">
+                <button id="btn-jugar"><i class="fa-solid fa-play"></i> Inicio</button>
+            </div>
+            
+        </div>
+
+        <div class="ingame-ui" id="ingame-ui">
+            <span id="ingame-score">🍎 0</span>
+            <span id="ingame-lives">❤️ 3</span>
+            <span id="ingame-timer">⏱️ 00:00</span>
+        </div>
+        
+        <button id="btn-pause" class="ingame-btn"><i class="fa-solid fa-pause"></i> PAUSA</button>
+        
+        <!-- Webcam Overlay in-game -->
+        <div id="webcam-container" class="webcam-overlay" style="display:none;">
+            <div id="ai-status">Iniciando cámara...</div>
+        </div>
+
+        <canvas id="gameCanvas"></canvas>
+    </div>
+
+    <!-- CÓDIGO DEL JUEGO (MOTOR) -->
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const overlay = document.getElementById('menu-overlay');
+        const playBtn = document.getElementById('btn-jugar');
+        const pauseBtn = document.getElementById('btn-pause');
+        const menuScore = document.getElementById('menu-score');
+        const menuHighScore = document.getElementById('menu-high-score');
+        const ingameUI = document.getElementById('ingame-ui');
+        const ingameScoreText = document.getElementById('ingame-score');
+        const ingameLivesText = document.getElementById('ingame-lives');
+        const ingameTimerText = document.getElementById('ingame-timer');
+        const webcamContainer = document.getElementById('webcam-container');
+        const aiStatusText = document.getElementById('ai-status');
+
+        // Tamaño del bloque/cuadrícula
+        const GRID_SIZE = 30;
+        let ROWS, COLS;
+
+        // Variables de Juego
+        let snake = [];
+        let food = {};
+        let dx = GRID_SIZE;
+        let dy = 0;
+        let nextDx = GRID_SIZE;
+        let nextDy = 0;
+        let score = 0;
+        let lives = 3;
+        let timeSeconds = 0;
+        let timerInterval = null;
+        let highScore = localStorage.getItem('snakeHighScore') || 0;
+        let isPlaying = false;
+        let isPaused = false;
+        let gameLoop;
+        
+        // IA Variables
+        const AI_URL = "https://teachablemachine.withgoogle.com/models/Lmf1eCgPf/";
+        let model, webcam, maxPredictions;
+        let isAILoaded = false;
+        
+        // Colores
+        const SNAKE_COLOR = '#5d68e3'; // Igual al del menú
+        const SNAKE_BORDER = '#2a3b8f';
+        const FOOD_COLOR = '#e7471d'; // Rojo manzana
+
+        // Cargar High Score inicial
+        menuHighScore.innerText = highScore;
+
+        function resizeCanvas() {
+            const container = document.getElementById('game-container');
+            const rect = container.getBoundingClientRect();
+            canvas.width = rect.width;
+            canvas.height = rect.height;
+            // Ajustar columnas y filas al tamaño real
+            COLS = Math.floor(canvas.width / GRID_SIZE);
+            ROWS = Math.floor(canvas.height / GRID_SIZE);
+        }
+
+        function initSnake() {
+            // Iniciar en el centro aprox
+            const startX = Math.floor(COLS / 2) * GRID_SIZE;
+            const startY = Math.floor(ROWS / 2) * GRID_SIZE;
+            
+            snake = [
+                {x: startX, y: startY}, // Cabeza
+                {x: startX - GRID_SIZE, y: startY},
+                {x: startX - GRID_SIZE * 2, y: startY}
+            ];
+            
+            dx = GRID_SIZE;
+            dy = 0;
+            nextDx = GRID_SIZE;
+            nextDy = 0;
+        }
+
+        function spawnFood() {
+            let placed = false;
+            while (!placed) {
+                food = {
+                    x: Math.floor(Math.random() * COLS) * GRID_SIZE,
+                    y: Math.floor(Math.random() * ROWS) * GRID_SIZE
+                };
+                
+                // Asegurarse de que no caiga sobre la serpiente
+                let onSnake = snake.some(segment => segment.x === food.x && segment.y === food.y);
+                if (!onSnake) placed = true;
+            }
+        }
+
+        function drawShape(x, y, color, isHead=false) {
+            ctx.fillStyle = color;
+            ctx.beginPath();
+            
+            if (isHead) {
+                // Hacer la cabeza un poco más redondeada
+                ctx.roundRect(x, y, GRID_SIZE, GRID_SIZE, [10, 10, 10, 10]);
+            } else {
+                ctx.roundRect(x + 1, y + 1, GRID_SIZE - 2, GRID_SIZE - 2, 5);
+            }
+            ctx.fill();
+
+            // Detalles de los ojos en la cabeza
+            if (isHead) {
+                ctx.fillStyle = '#fff';
+                
+                // Determinar posición de ojos basados en dirección
+                let ex1, ey1, ex2, ey2;
+                if (dx > 0) { // Derecha
+                    ex1 = x + 20; ey1 = y + 5; ex2 = x + 20; ey2 = y + 18;
+                } else if (dx < 0) { // Izquierda
+                    ex1 = x + 5; ey1 = y + 5; ex2 = x + 5; ey2 = y + 18;
+                } else if (dy < 0) { // Arriba
+                    ex1 = x + 5; ey1 = y + 5; ex2 = x + 18; ey2 = y + 5;
+                } else { // Abajo
+                    ex1 = x + 5; ey1 = y + 20; ex2 = x + 18; ey2 = y + 20;
+                }
+
+                ctx.beginPath(); ctx.arc(ex1, ey1, 3.5, 0, Math.PI*2); ctx.fill();
+                ctx.beginPath(); ctx.arc(ex2, ey2, 3.5, 0, Math.PI*2); ctx.fill();
+                
+                // Pupilas
+                ctx.fillStyle = '#000';
+                ctx.beginPath(); ctx.arc(ex1+1, ey1, 1.5, 0, Math.PI*2); ctx.fill();
+                ctx.beginPath(); ctx.arc(ex2+1, ey2, 1.5, 0, Math.PI*2); ctx.fill();
+            }
+        }
+
+        function drawFood() {
+            // Manzana dibujada
+            const cx = food.x + GRID_SIZE/2;
+            const cy = food.y + GRID_SIZE/2;
+            
+            ctx.fillStyle = FOOD_COLOR;
+            ctx.beginPath();
+            ctx.arc(cx, cy, GRID_SIZE/2.2, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Tallo (hoja)
+            ctx.fillStyle = '#4caf50';
+            ctx.beginPath();
+            ctx.ellipse(cx + 3, cy - 8, 4, 2, Math.PI / 4, 0, Math.PI * 2);
+            ctx.fill();
+            
+            ctx.strokeStyle = '#553311';
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(cx, cy - 7);
+            ctx.lineTo(cx, cy - 12);
+            ctx.stroke();
+        }
+
+        function update() {
+            if(isPaused) return;
+
+            // Actualizar vector directriz seguro (para no suicidarse)
+            dx = nextDx;
+            dy = nextDy;
+
+            // Calcular nueva posición de cabeza
+            const head = { x: snake[0].x + dx, y: snake[0].y + dy };
+
+            // Choque con paredes (Los bordes limitados de dibujo)
+            if (head.x >= COLS * GRID_SIZE || head.x < 0 || head.y >= ROWS * GRID_SIZE || head.y < 0) {
+                die();
+                return;
+            }
+
+            // Detectar choque en sí mismo
+            for (let i = 0; i < snake.length; i++) {
+                if (head.x === snake[i].x && head.y === snake[i].y) {
+                    die();
+                    return;
+                }
+            }
+
+            // Mover
+            snake.unshift(head);
+
+            // Comprobar comida
+            if (head.x === food.x && head.y === food.y) {
+                score++;
+                ingameScoreText.innerText = `🍎 ${score}`;
+                spawnFood();
+            } else {
+                snake.pop(); // Si no come, remueve la cola
+            }
+        }
+
+        function render() {
+            // Limpiar canvas anterior (el fondo lo da el css del contenedor)
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            drawFood();
+            
+            // Dibujar serpiente reversamente (cabeza al final para ir encima)
+            for (let i = snake.length - 1; i >= 0; i--) {
+                const isHead = i === 0;
+                drawShape(snake[i].x, snake[i].y, SNAKE_COLOR, isHead);
+            }
+        }
+
+        function tick() {
+            if(!isPlaying) return;
+            update();
+            render();
+        }
+        
+        function formatTime(sec) {
+            let m = Math.floor(sec / 60).toString().padStart(2, '0');
+            let s = (sec % 60).toString().padStart(2, '0');
+            return `${m}:${s}`;
+        }
+        
+        function die() {
+            lives--;
+            ingameLivesText.innerText = `❤️ ${lives}`;
+            
+            if (lives <= 0) {
+                gameOver();
+            } else {
+                // Solo reiniciar serpiente, conservar puntaje
+                initSnake();
+            }
+        }
+
+        function gameOver() {
+            isPlaying = false;
+            clearInterval(gameLoop);
+            if(timerInterval) clearInterval(timerInterval);
+            
+            if(score > highScore) {
+                highScore = score;
+                localStorage.setItem('snakeHighScore', highScore);
+                menuHighScore.innerText = highScore;
+            }
+
+            menuScore.innerText = score;
+            
+            // Volver a mostrar UI
+            overlay.classList.remove('hidden');
+            ingameUI.style.display = 'none';
+            pauseBtn.style.display = 'none';
+            webcamContainer.style.display = 'none';
+        }
+
+        function startGame() {
+            resizeCanvas();
+            initSnake();
+            spawnFood();
+            score = 0;
+            lives = 3;
+            timeSeconds = 0;
+            isPaused = false;
+            pauseBtn.style.background = "rgba(0,0,0,0.5)";
+            pauseBtn.innerHTML = '<i class="fa-solid fa-pause"></i> PAUSA';
+            
+            ingameScoreText.innerText = `🍎 ${score}`;
+            ingameLivesText.innerText = `❤️ ${lives}`;
+            ingameTimerText.innerText = `⏱️ 00:00`;
+            ingameUI.style.display = 'flex';
+            pauseBtn.style.display = 'block';
+            webcamContainer.style.display = 'block';
+            
+            overlay.classList.add('hidden');
+            isPlaying = true;
+
+            // Timer
+            if (timerInterval) clearInterval(timerInterval);
+            timerInterval = setInterval(() => {
+                if(!isPaused && isPlaying) {
+                    timeSeconds++;
+                    ingameTimerText.innerText = `⏱️ ${formatTime(timeSeconds)}`;
+                }
+            }, 1000);
+
+            // Loop de movimiento ajustado para ir significativamente más lento (300ms)
+            if(gameLoop) clearInterval(gameLoop);
+            gameLoop = setInterval(tick, 300);
+        }
+
+        // --- LÓGICA DE IA (DEDOS/MANO) ---
+        async function initAI() {
+            if(isAILoaded) {
+                startGame();
+                return;
+            }
+            
+            playBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Cargando IA...';
+            playBtn.disabled = true;
+
+            const modelURL = AI_URL + "model.json";
+            const metadataURL = AI_URL + "metadata.json";
+            
+            try {
+                model = await tmImage.load(modelURL, metadataURL);
+                maxPredictions = model.getTotalClasses();
+
+                webcam = new tmImage.Webcam(150, 150, true);
+                await webcam.setup();
+                await webcam.play();
+                
+                webcamContainer.appendChild(webcam.canvas);
+                
+                isAILoaded = true;
+                window.requestAnimationFrame(aiLoop);
+                
+                playBtn.disabled = false;
+                playBtn.innerHTML = '<i class="fa-solid fa-play"></i> Jugar';
+                startGame();
+
+            } catch (err) {
+                console.error(err);
+                alert("Error cargando cámara. Revisa permisos.");
+                playBtn.disabled = false;
+                playBtn.innerHTML = '<i class="fa-solid fa-play"></i> Intentar de nuevo';
+            }
+        }
+
+        async function aiLoop() {
+            if (!isPlaying) {
+                window.requestAnimationFrame(aiLoop);
+                return;
+            }
+
+            if(isPaused) {
+                window.requestAnimationFrame(aiLoop);
+                return;
+            }
+
+            webcam.update();
+            const prediction = await model.predict(webcam.canvas);
+            
+            let bestClass = "";
+            let highestProb = 0;
+            
+            for (let i = 0; i < maxPredictions; i++) {
+                if (prediction[i].probability > highestProb) {
+                    highestProb = prediction[i].probability;
+                    bestClass = prediction[i].className;
+                }
+            }
+
+            if (highestProb > 0.70) {
+                aiStatusText.innerText = bestClass;
+                executeMove(bestClass.toLowerCase());
+            }
+
+            window.requestAnimationFrame(aiLoop);
+        }
+
+        function executeMove(cmd) {
+            if ((cmd.includes('arriba') || cmd.includes('up')) && dy === 0) {
+                nextDx = 0; nextDy = -GRID_SIZE;
+            } else if ((cmd.includes('abajo') || cmd.includes('down')) && dy === 0) {
+                nextDx = 0; nextDy = GRID_SIZE;
+            } else if ((cmd.includes('izquierda') || cmd.includes('left')) && dx === 0) {
+                nextDx = -GRID_SIZE; nextDy = 0;
+            } else if ((cmd.includes('derecha') || cmd.includes('right')) && dx === 0) {
+                nextDx = GRID_SIZE; nextDy = 0;
+            }
+        }
+
+        // --- Controles de Botones ---
+        pauseBtn.addEventListener('click', () => {
+             isPaused = !isPaused;
+             if (isPaused) {
+                 pauseBtn.style.background = "var(--apple-red)";
+                 pauseBtn.innerHTML = '<i class="fa-solid fa-play"></i> REANUDAR';
+             } else {
+                 pauseBtn.style.background = "rgba(0,0,0,0.5)";
+                 pauseBtn.innerHTML = '<i class="fa-solid fa-pause"></i> PAUSA';
+             }
+        });
+
+        // Inicio se sustituye para que inicie la cámara y la IA en lugar del juego directo
+        playBtn.addEventListener('click', initAI);
+
+        // Inicializar tamaño del tablero vacío detrás del overlay
+        resizeCanvas();
+
+    </script>
+</body>
+</html>
